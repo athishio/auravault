@@ -116,7 +116,7 @@ export function SettingsPage() {
         <div className="space-y-5">
           <div>
             <label className="text-sm font-medium text-foreground block mb-2">Master Profile</label>
-            <Input disabled value="Primary User" className="w-full px-4 py-2 bg-muted text-muted-foreground font-medium" />
+            <Input disabled value="BAVITHIRAN" className="w-full px-4 py-2 bg-muted text-muted-foreground font-medium" />
             <p className="text-xs text-muted-foreground mt-1">Authenticated Account (Personal Vault Access)</p>
           </div>
           <div>

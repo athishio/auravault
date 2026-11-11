@@ -273,7 +273,7 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
         <div className="flex items-center gap-3 pl-4 border-l border-border">
           <div className="hidden md:block text-right">
             <p className="text-sm font-medium text-foreground">
-              Primary User
+              BAVITHIRAN
             </p>
           </div>
           <div className="w-9 h-9 rounded-full bg-primary/20 text-primary flex items-center justify-center font-bold">
