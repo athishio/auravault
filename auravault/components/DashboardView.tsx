@@ -24,6 +24,7 @@ export function DashboardView() {
   const [newCategory, setNewCategory] = useState("Food");
   const [savingsSource, setSavingsSource] = useState("balance");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [userName, setUserName] = useState("Athish M");
 
   useEffect(() => {
     console.log("DashboardView Config:", {
@@ -83,12 +84,25 @@ export function DashboardView() {
     
     fetchData();
 
+    const loadProfile = () => {
+      const saved = localStorage.getItem(`auraVault_${userId}_userName`) || localStorage.getItem("auraVault_userName");
+      if (saved) setUserName(saved);
+      else setUserName("Athish M");
+    };
+    loadProfile();
+    window.addEventListener("profileUpdated", loadProfile);
+    window.addEventListener("storage", loadProfile);
+
     const handleSearchEvent = (e: Event) => {
       const customEvent = e as CustomEvent;
       setSearchQuery(customEvent.detail);
     };
     window.addEventListener("searchTransactions", handleSearchEvent);
-    return () => window.removeEventListener("searchTransactions", handleSearchEvent);
+    return () => {
+      window.removeEventListener("searchTransactions", handleSearchEvent);
+      window.removeEventListener("profileUpdated", loadProfile);
+      window.removeEventListener("storage", loadProfile);
+    };
   }, []);
 
   const handleAddTransaction = async (e: React.FormEvent) => {
@@ -181,7 +195,7 @@ export function DashboardView() {
     <>
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-foreground">
-          Welcome back, BAVITHIRAN
+          Welcome back, {userName}
         </h1>
         <p className="text-muted-foreground mt-1">
           Here's your financial overview.

@@ -16,6 +16,7 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
   const [allTransactions, setAllTransactions] = useState<any[]>([]);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
+  const [userName, setUserName] = useState("Athish M");
   const checkRealEvents = async () => {
     try {
       const apiSecret = process.env.NEXT_PUBLIC_API_SECRET || "";
@@ -135,10 +136,21 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
   };
 
   useEffect(() => {
+    const loadProfile = () => {
+      const saved = localStorage.getItem(`auraVault_${userId}_userName`) || localStorage.getItem("auraVault_userName");
+      if (saved) setUserName(saved);
+      else setUserName("Athish M");
+    };
+    loadProfile();
+    window.addEventListener("profileUpdated", loadProfile);
+    window.addEventListener("storage", loadProfile);
+
     checkRealEvents();
     window.addEventListener("notificationsUpdated", checkRealEvents);
     return () => {
       window.removeEventListener("notificationsUpdated", checkRealEvents);
+      window.removeEventListener("profileUpdated", loadProfile);
+      window.removeEventListener("storage", loadProfile);
     };
   }, []); 
 
@@ -273,7 +285,7 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
         <div className="flex items-center gap-3 pl-4 border-l border-border">
           <div className="hidden md:block text-right">
             <p className="text-sm font-medium text-foreground">
-              BAVITHIRAN
+              {userName}
             </p>
           </div>
           <div className="w-9 h-9 rounded-full bg-primary/20 text-primary flex items-center justify-center font-bold">

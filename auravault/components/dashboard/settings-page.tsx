@@ -13,6 +13,7 @@ export function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const userId = "primary_user";
+  const [userName, setUserName] = useState("Athish M");
   const [creditLimit, setCreditLimit] = useState("50000");
   const [showLimitSuccess, setShowLimitSuccess] = useState(false);
   const [showProfileSuccess, setShowProfileSuccess] = useState(false);
@@ -33,6 +34,9 @@ export function SettingsPage() {
     const savedLimit = localStorage.getItem(`auraVault_${userId}_creditLimit`);
     if (savedLimit) setCreditLimit(savedLimit);
 
+    const savedName = localStorage.getItem(`auraVault_${userId}_userName`) || localStorage.getItem("auraVault_userName");
+    if (savedName) setUserName(savedName);
+
     const savedCurrency = localStorage.getItem(`auraVault_${userId}_currency`);
     if (savedCurrency) setFormData({ currency: savedCurrency });
 
@@ -49,7 +53,12 @@ export function SettingsPage() {
   };
 
   const handleSaveProfile = () => {
+    const trimmed = userName.trim() || "Athish M";
+    setUserName(trimmed);
+    localStorage.setItem(`auraVault_${userId}_userName`, trimmed);
+    localStorage.setItem("auraVault_userName", trimmed);
     localStorage.setItem(`auraVault_${userId}_currency`, formData.currency);
+    window.dispatchEvent(new Event("profileUpdated"));
     setShowProfileSuccess(true);
     setTimeout(() => setShowProfileSuccess(false), 2000);
   };
@@ -115,9 +124,14 @@ export function SettingsPage() {
         <h2 className="text-xl font-semibold text-foreground mb-6">Account</h2>
         <div className="space-y-5">
           <div>
-            <label className="text-sm font-medium text-foreground block mb-2">Master Profile</label>
-            <Input disabled value="BAVITHIRAN" className="w-full px-4 py-2 bg-muted text-muted-foreground font-medium" />
-            <p className="text-xs text-muted-foreground mt-1">Authenticated Account (Personal Vault Access)</p>
+            <label className="text-sm font-medium text-foreground block mb-2">Display Name</label>
+            <Input
+              value={userName}
+              onChange={(e) => setUserName(e.target.value)}
+              placeholder="Athish M"
+              className="w-full px-4 py-2 bg-card border border-border text-foreground font-medium focus:ring-primary"
+            />
+            <p className="text-xs text-muted-foreground mt-1">Changes your display name in the top-right profile section and dashboard</p>
           </div>
           <div>
             <label className="text-sm font-medium text-foreground block mb-2">Primary Currency</label>
