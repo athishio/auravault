@@ -1,13 +1,14 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { Bell, Search, AlertCircle, TrendingDown, User } from "lucide-react";
+import { Bell, Search, AlertCircle, TrendingDown, User, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "https://auravault-ai.onrender.com";
+import { useAuth } from "@/components/auth-provider";
 
 export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
-  const userId = "primary_user";
+  const { user, logout } = useAuth();
+  const userId = user?.userId || "";
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const [activeNotifications, setActiveNotifications] = useState<any[]>([]);
@@ -16,19 +17,13 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
   const [allTransactions, setAllTransactions] = useState<any[]>([]);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
-  const [userName, setUserName] = useState("Athish M");
+
   const checkRealEvents = async () => {
+    if (!userId) return;
     try {
-      const apiSecret = process.env.NEXT_PUBLIC_API_SECRET || "";
-      const res = await fetch(`${API_BASE}/api/transactions`, {
-        headers: {
-          "X-API-Secret": apiSecret
-        }
-      });
+      const res = await fetch("/api/backend/transactions", { cache: "no-store" });
 
       if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        console.error("Header notifications sync failed:", res.status, errData);
         setAllTransactions([]);
         setActiveNotifications([]);
         return;
@@ -36,7 +31,6 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
 
       const txData = await res.json();
       if (!Array.isArray(txData)) {
-        console.error("Header: Expected transaction array but got:", txData);
         setAllTransactions([]);
         setActiveNotifications([]);
         return;
@@ -44,10 +38,10 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
 
       setAllTransactions(txData);
 
-      const limit = parseFloat(localStorage.getItem(`auraVault_${userId}_creditLimit`) || localStorage.getItem("auraVault_creditLimit") || "50000");
-      const prefs = JSON.parse(localStorage.getItem(`auraVault_${userId}_notifications`) || localStorage.getItem("auraVault_notifications") || '{"unusualSpending":true,"budgetWarnings":true}');
-      const dismissedAlerts = JSON.parse(localStorage.getItem(`auraVault_${userId}_dismissedAlerts`) || localStorage.getItem("auraVault_dismissedAlerts") || "[]");
-      const seenAlerts = JSON.parse(localStorage.getItem(`auraVault_${userId}_seenAlerts`) || localStorage.getItem("auraVault_seenAlerts") || "[]");
+      const limit = parseFloat(localStorage.getItem(`auraVault_${userId}_creditLimit`) || "50000");
+      const prefs = JSON.parse(localStorage.getItem(`auraVault_${userId}_notifications`) || '{"unusualSpending":true,"budgetWarnings":true}');
+      const dismissedAlerts = JSON.parse(localStorage.getItem(`auraVault_${userId}_dismissedAlerts`) || "[]");
+      const seenAlerts = JSON.parse(localStorage.getItem(`auraVault_${userId}_seenAlerts`) || "[]");
 
       let totalExpenses = 0;
       const potentialAlerts: any[] = [];
@@ -55,10 +49,10 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
       txData.forEach((tx: any) => {
         const amt = parseFloat(tx.amount) || 0;
         const cat = (tx.category || "").toLowerCase();
-        
+
         if (cat !== "salary" && cat !== "income" && cat !== "savings") {
           totalExpenses += Math.abs(amt);
-          
+
           if (Math.abs(amt) >= 5000 && prefs.unusualSpending) {
             potentialAlerts.push({
               id: `unusual-${tx.id}`,
@@ -90,7 +84,6 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
       if (hasBrandNew) {
         setHasUnseen(true);
       }
-
     } catch (error) {
       console.error("Failed to generate real notifications:", error);
     }
@@ -102,20 +95,20 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
 
     if (willOpen && userId) {
       setHasUnseen(false);
-      const seenAlerts = JSON.parse(localStorage.getItem(`auraVault_${userId}_seenAlerts`) || localStorage.getItem("auraVault_seenAlerts") || "[]");
+      const seenAlerts = JSON.parse(localStorage.getItem(`auraVault_${userId}_seenAlerts`) || "[]");
       const newlySeen = activeNotifications.map(a => a.id);
       localStorage.setItem(`auraVault_${userId}_seenAlerts`, JSON.stringify([...new Set([...seenAlerts, ...newlySeen])]));
     } else {
-      checkRealEvents(); 
+      checkRealEvents();
     }
   };
 
   const handleDismissAll = () => {
     if (!userId) return;
-    const dismissedAlerts = JSON.parse(localStorage.getItem(`auraVault_${userId}_dismissedAlerts`) || localStorage.getItem("auraVault_dismissedAlerts") || "[]");
+    const dismissedAlerts = JSON.parse(localStorage.getItem(`auraVault_${userId}_dismissedAlerts`) || "[]");
     const newlyDismissed = activeNotifications.map(a => a.id);
     localStorage.setItem(`auraVault_${userId}_dismissedAlerts`, JSON.stringify([...new Set([...dismissedAlerts, ...newlyDismissed])]));
-    
+
     setActiveNotifications([]);
     setHasUnseen(false);
     setIsNotificationsOpen(false);
@@ -136,23 +129,13 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
   };
 
   useEffect(() => {
-    const loadProfile = () => {
-      const saved = localStorage.getItem(`auraVault_${userId}_userName`) || localStorage.getItem("auraVault_userName");
-      if (saved) setUserName(saved);
-      else setUserName("Athish M");
-    };
-    loadProfile();
-    window.addEventListener("profileUpdated", loadProfile);
-    window.addEventListener("storage", loadProfile);
-
+    if (!userId) return;
     checkRealEvents();
     window.addEventListener("notificationsUpdated", checkRealEvents);
     return () => {
       window.removeEventListener("notificationsUpdated", checkRealEvents);
-      window.removeEventListener("profileUpdated", loadProfile);
-      window.removeEventListener("storage", loadProfile);
     };
-  }, []); 
+  }, [userId]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -167,14 +150,13 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isNotificationsOpen, showSearchDropdown]);
 
-  const searchResults = allTransactions.filter(tx => 
-    (tx.name || "").toLowerCase().includes(searchTerm.toLowerCase()) || 
+  const searchResults = allTransactions.filter(tx =>
+    (tx.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
     (tx.category || "").toLowerCase().includes(searchTerm.toLowerCase())
   ).slice(0, 5);
 
   return (
     <header className="h-16 border-b border-border bg-card/50 backdrop-blur-sm flex items-center justify-between px-6 z-50 relative">
-      
       <div className="flex items-center gap-4 flex-1">
         {currentTab === "dashboard" && (
           <div className="relative max-w-md flex-1" ref={searchRef}>
@@ -182,11 +164,11 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
             <Input
               value={searchTerm}
               onChange={handleSearch}
-              onFocus={() => { if(searchTerm) setShowSearchDropdown(true); }}
+              onFocus={() => { if (searchTerm) setShowSearchDropdown(true); }}
               placeholder="Search transactions, accounts..."
               className="pl-10 bg-secondary border-border text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-emerald-500 transition-all"
             />
-            
+
             {showSearchDropdown && (
               <div className="absolute top-full left-0 right-0 mt-2 bg-card border border-border rounded-lg shadow-xl overflow-hidden z-50">
                 {searchResults.length > 0 ? (
@@ -214,7 +196,6 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
             )}
           </div>
         )}
-        
       </div>
 
       <div className="flex items-center gap-4">
@@ -285,14 +266,22 @@ export function Header({ currentTab = "Dashboard" }: { currentTab?: string }) {
         <div className="flex items-center gap-3 pl-4 border-l border-border">
           <div className="hidden md:block text-right">
             <p className="text-sm font-medium text-foreground">
-              {userName}
+              {user?.name || "User"}
             </p>
           </div>
           <div className="w-9 h-9 rounded-full bg-primary/20 text-primary flex items-center justify-center font-bold">
             <User className="w-5 h-5" />
           </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={logout}
+            title="Sign Out"
+            className="text-muted-foreground hover:text-destructive"
+          >
+            <LogOut className="w-4 h-4" />
+          </Button>
         </div>
-        
       </div>
     </header>
   );

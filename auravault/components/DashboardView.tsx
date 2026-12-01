@@ -7,11 +7,13 @@ import { TransactionsList } from "@/components/dashboard/transactions-list";
 import { SpendingBreakdown } from "@/components/dashboard/spending-breakdown";
 import { ChatWidget } from "@/components/dashboard/chat-widget"; 
 import { Plus, Loader2 } from "lucide-react";
+import { useAuth } from "@/components/auth-provider";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "https://auravault-ai.onrender.com";
+
 
 export function DashboardView() {
-  const userId = "primary_user";
+  const { user } = useAuth();
+  const userId = user?.userId || "";
 
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -28,22 +30,18 @@ export function DashboardView() {
 
   useEffect(() => {
     console.log("DashboardView Config:", {
-      NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
-      API_BASE,
+      NEXT_PUBLIC_API_URL: "proxy",
+      API_BASE: "/api/backend",
       userId
     });
   }, []);
 
   const fetchData = async () => {
     try {
-      console.log("DashboardView: Fetching transactions from", `${API_BASE}/api/transactions`);
-      const apiSecret = process.env.NEXT_PUBLIC_API_SECRET || "";
+      console.log("DashboardView: Fetching transactions from /api/backend/transactions");
 
-      const res = await fetch(`${API_BASE}/api/transactions`, {
-        headers: {
-          "X-API-Secret": apiSecret
-        }
-      });
+
+      const res = await fetch("/api/backend/transactions", { cache: "no-store" });
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
@@ -116,12 +114,13 @@ export function DashboardView() {
         finalCategory = savingsSource === "balance" ? "Savings_Internal" : "Savings_External";
       }
 
-      const apiSecret = process.env.NEXT_PUBLIC_API_SECRET || "";
-      await fetch(`${API_BASE}/api/transactions`, {
+
+      await fetch("/api/backend/transactions", {
         method: "POST",
-        headers: { 
-          "Content-Type": "application/json",
-          "X-API-Secret": apiSecret
+ 
+        headers: {
+          "Content-Type": "application/json"
+
         },
         body: JSON.stringify({
           name: newName,
@@ -177,7 +176,7 @@ export function DashboardView() {
       <div className="flex flex-col items-center justify-center h-full text-red-500 mt-20 gap-4 p-8 border border-red-500/20 bg-red-500/5 rounded-xl max-w-xl mx-auto">
         <p className="font-semibold text-lg">{authError}</p>
         <p className="text-sm text-muted-foreground text-center">
-          Make sure your local environment has `NEXT_PUBLIC_API_URL` set correctly to `http://localhost:5000` in `.env.local` and that you are signed in.
+          Make sure the backend server is running and your `API_URL` environment variable is configured properly.
         </p>
       </div>
     );
@@ -195,7 +194,7 @@ export function DashboardView() {
     <>
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-foreground">
-          Welcome back, {userName}
+          Welcome back, {user?.name || userName}
         </h1>
         <p className="text-muted-foreground mt-1">
           Here's your financial overview.

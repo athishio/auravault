@@ -1,0 +1,26 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getBackendUrl, setSessionCookie } from "@/lib/backend";
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const res = await fetch(`${getBackendUrl()}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    const data = await res.json().catch(() => ({ error: "Invalid server response" }));
+    if (!res.ok) {
+      return NextResponse.json({ error: data.error || "Registration failed" }, { status: res.status });
+    }
+
+    const response = NextResponse.json({ user: data.user }, { status: 201 });
+    if (data.token) {
+      setSessionCookie(response, data.token);
+    }
+    return response;
+  } catch {
+    return NextResponse.json({ error: "Unable to reach authentication server" }, { status: 502 });
+  }
+}

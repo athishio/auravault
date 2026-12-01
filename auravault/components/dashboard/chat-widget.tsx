@@ -2,8 +2,9 @@
 
 import { useState, useRef, useEffect } from "react";
 import { MessageCircle, X, Send, Mic, MicOff, Loader2, Trash2 } from "lucide-react";
+import { useAuth } from "@/components/auth-provider";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "https://auravault-ai.onrender.com";
+
 
 type Message = { role: string; content: string };
 
@@ -23,7 +24,8 @@ const formatMessage = (text: string) => {
 };
 
 export function ChatWidget() {
-  const userId = "primary_user";
+  const { user } = useAuth();
+  const userId = user?.userId || "";
 
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([DEFAULT_MESSAGE]);
@@ -167,15 +169,15 @@ export function ChatWidget() {
     setIsLoading(true);
 
     try {
-      const apiSecret = process.env.NEXT_PUBLIC_API_SECRET || "";
+
       const userCurrencyKey = `auraVault_${userId}_currency`;
       const userCurrencyCode = localStorage.getItem(userCurrencyKey) || localStorage.getItem("auraVault_currency") || "usd";
       
-      const response = await fetch(`${API_BASE}/api/chat`, {
+      const response = await fetch("/api/backend/chat", {
         method: "POST",
         headers: { 
-          "Content-Type": "application/json",
-          "X-API-Secret": apiSecret
+          "Content-Type": "application/json"
+          
         },
         body: JSON.stringify({
           message: userText,

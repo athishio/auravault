@@ -2,8 +2,9 @@
 
 import { useState, useRef, useEffect } from "react";
 import { Send, Mic, MicOff, Trash2, PlusCircle, MessageSquare, Pencil } from "lucide-react";
+import { useAuth } from "@/components/auth-provider";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "https://auravault-ai.onrender.com";
+
 
 const formatMessage = (text: string) => {
   const parts = text.split(/(\*\*.*?\*\*)/g);
@@ -28,7 +29,8 @@ type Message = { role: string; content: string };
 type ChatSession = { id: string; title: string; messages: Message[]; updatedAt: number };
 
 export function AdvisorView() {
-  const userId = "primary_user";
+  const { user } = useAuth();
+  const userId = user?.userId || "";
 
   const [chats, setChats] = useState<ChatSession[]>([]);
   const [activeChatId, setActiveChatId] = useState<string>("");
@@ -236,15 +238,15 @@ export function AdvisorView() {
     setIsLoading(true);
 
     try {
-      const apiSecret = process.env.NEXT_PUBLIC_API_SECRET || "";
+
       const userCurrencyKey = `auraVault_${userId}_currency`;
       const userCurrencyCode = localStorage.getItem(userCurrencyKey) || localStorage.getItem("auraVault_currency") || "usd";
 
-      const response = await fetch(`${API_BASE}/api/chat`, {
+      const response = await fetch("/api/backend/chat", {
         method: "POST",
         headers: { 
-          "Content-Type": "application/json",
-          "X-API-Secret": apiSecret
+          "Content-Type": "application/json"
+
         },
         body: JSON.stringify({
           message: userText,

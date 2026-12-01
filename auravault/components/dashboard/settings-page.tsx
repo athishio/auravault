@@ -8,12 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sun, Moon, Monitor, Bell, AlertCircle, CreditCard } from "lucide-react";
+import { useAuth } from "@/components/auth-provider";
 
 export function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
-  const userId = "primary_user";
-  const [userName, setUserName] = useState("Athish M");
+  const { user, setUser } = useAuth();
+  const userId = user?.userId || "";
+  const [userName, setUserName] = useState(user?.name || "Athish M");
   const [creditLimit, setCreditLimit] = useState("50000");
   const [showLimitSuccess, setShowLimitSuccess] = useState(false);
   const [showProfileSuccess, setShowProfileSuccess] = useState(false);
@@ -34,8 +36,11 @@ export function SettingsPage() {
     const savedLimit = localStorage.getItem(`auraVault_${userId}_creditLimit`);
     if (savedLimit) setCreditLimit(savedLimit);
 
-    const savedName = localStorage.getItem(`auraVault_${userId}_userName`) || localStorage.getItem("auraVault_userName");
-    if (savedName) setUserName(savedName);
+    if (user?.name) setUserName(user.name);
+    else {
+      const savedName = localStorage.getItem(`auraVault_${userId}_userName`) || localStorage.getItem("auraVault_userName");
+      if (savedName) setUserName(savedName);
+    }
 
     const savedCurrency = localStorage.getItem(`auraVault_${userId}_currency`);
     if (savedCurrency) setFormData({ currency: savedCurrency });
@@ -52,12 +57,25 @@ export function SettingsPage() {
     setTimeout(() => setShowLimitSuccess(false), 2000);
   };
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     const trimmed = userName.trim() || "Athish M";
     setUserName(trimmed);
     localStorage.setItem(`auraVault_${userId}_userName`, trimmed);
     localStorage.setItem("auraVault_userName", trimmed);
     localStorage.setItem(`auraVault_${userId}_currency`, formData.currency);
+    try {
+      const res = await fetch("/api/auth/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.user) setUser(data.user);
+      }
+    } catch {
+      // ignore network error; local currency preference still saved
+    }
     window.dispatchEvent(new Event("profileUpdated"));
     setShowProfileSuccess(true);
     setTimeout(() => setShowProfileSuccess(false), 2000);

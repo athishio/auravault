@@ -7,9 +7,25 @@ import { Header } from "@/components/dashboard/header";
 import { AdvisorView } from "@/components/AdvisorView";
 import { TransactionsView } from "@/components/TransactionsView";
 import { SettingsPage } from "@/components/dashboard/settings-page";
+import { AuthView } from "@/components/AuthView";
+import { useAuth } from "@/components/auth-provider";
 
 export default function DashboardPage() {
+  const { user, loading } = useAuth();
   const [activeTab, setActiveTab] = useState("dashboard");
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground animate-pulse">
+        Verifying Secure Session...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthView />;
+  }
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />

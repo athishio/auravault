@@ -2,35 +2,20 @@
 
 import { useState, useEffect, useRef } from "react";
 import { Upload, Loader2, Trash2 } from "lucide-react";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "https://auravault-ai.onrender.com";
+import { useAuth } from "@/components/auth-provider";
 
 export function TransactionsView() {
-  const userId = "primary_user";
+  const { user } = useAuth();
+  const userId = user?.userId || "";
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    console.log("TransactionsView Config:", {
-      NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
-      API_BASE,
-      userId
-    });
-  }, []);
-
   const fetchTransactions = async () => {
     try {
-      console.log("TransactionsView: Fetching transactions from", `${API_BASE}/api/transactions`);
-      const apiSecret = process.env.NEXT_PUBLIC_API_SECRET || "";
-
-      const res = await fetch(`${API_BASE}/api/transactions`, {
-        headers: {
-          "X-API-Secret": apiSecret
-        }
-      });
+      const res = await fetch("/api/backend/transactions", { cache: "no-store" });
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
@@ -42,7 +27,7 @@ export function TransactionsView() {
         throw new Error("Expected a JSON array of transactions from the server.");
       }
 
-      const sortedData = data.sort((a: any, b: any) => 
+      const sortedData = data.sort((a: any, b: any) =>
         new Date(b.date).getTime() - new Date(a.date).getTime()
       );
       setTransactions(sortedData);
@@ -55,8 +40,9 @@ export function TransactionsView() {
   };
 
   useEffect(() => {
+    if (!userId) return;
     fetchTransactions();
-  }, []);
+  }, [userId]);
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -65,32 +51,29 @@ export function TransactionsView() {
     setIsUploading(true);
     const formData = new FormData();
     formData.append("file", file);
-    
+
     try {
-      const apiSecret = process.env.NEXT_PUBLIC_API_SECRET || "";
-      const response = await fetch(`${API_BASE}/api/upload`, {
+      const response = await fetch("/api/backend/upload", {
         method: "POST",
-        headers: {
-          "X-API-Secret": apiSecret
-        },
         body: formData,
       });
-      
-      if (!response.ok) throw new Error("Upload failed");
-      
-      const result = await response.json();
+
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || "Upload failed");
+      }
+
       await fetchTransactions();
       window.dispatchEvent(new Event("searchTransactions"));
       window.dispatchEvent(new Event("notificationsUpdated"));
-      
-      alert(`Success! AuraVault AI extracted ${result.count} transactions.`);
-      
-    } catch (error) {
+
+      alert(`Success! Extracted ${result.count} transactions.`);
+    } catch (error: any) {
       console.error("Upload failed", error);
-      alert("Failed to process statement. Please try again.");
+      alert(error?.message || "Failed to process statement. Please try again.");
     } finally {
       setIsUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = ""; 
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
@@ -98,31 +81,22 @@ export function TransactionsView() {
     if (!confirm("WARNING: Are you sure you want to permanently delete ALL transactions? This cannot be undone!")) return;
 
     try {
-      const apiSecret = process.env.NEXT_PUBLIC_API_SECRET || "";
-      await fetch(`${API_BASE}/api/transactions/all`, {
+      await fetch("/api/backend/transactions/all", {
         method: "DELETE",
-        headers: {
-          "X-API-Secret": apiSecret
-        }
       });
-      
+
       setTransactions([]);
-      
       window.dispatchEvent(new Event("searchTransactions"));
       window.dispatchEvent(new Event("notificationsUpdated"));
     } catch (error) {
       console.error("Failed to clear vault:", error);
     }
   };
-  
+
   const handleDelete = async (id: string) => {
     try {
-      const apiSecret = process.env.NEXT_PUBLIC_API_SECRET || "";
-      await fetch(`${API_BASE}/api/transactions/${id}`, {
+      await fetch(`/api/backend/transactions/${id}`, {
         method: "DELETE",
-        headers: {
-          "X-API-Secret": apiSecret
-        }
       });
       await fetchTransactions();
       window.dispatchEvent(new Event("searchTransactions"));
@@ -136,7 +110,7 @@ export function TransactionsView() {
     <div className="w-full space-y-4 mt-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <h2 className="text-2xl font-bold text-foreground">All Transactions</h2>
-        
+
         <div className="flex items-center gap-3">
           {transactions.length > 0 && (
             <button
@@ -152,7 +126,7 @@ export function TransactionsView() {
             type="file"
             ref={fileInputRef}
             onChange={handleFileUpload}
-            accept=".pdf,.csv,.png,.jpg"
+            accept=".pdf,.csv,.txt"
             className="hidden"
           />
           <button
@@ -169,12 +143,12 @@ export function TransactionsView() {
           </button>
         </div>
       </div>
-      
+
       {authError ? (
         <div className="p-8 text-center text-red-500 border border-red-500/20 rounded-lg bg-red-500/5">
           <p className="font-semibold">{authError}</p>
           <p className="text-sm text-muted-foreground mt-2">
-            Make sure your local environment has `NEXT_PUBLIC_API_URL` set correctly to `http://localhost:5000` in `.env.local` and that you are signed in.
+            Make sure the backend server is running and your `API_URL` environment variable is configured properly.
           </p>
         </div>
       ) : loading ? (
@@ -189,8 +163,8 @@ export function TransactionsView() {
             </div>
           ) : (
             transactions.map((tx: any) => (
-              <div 
-                key={tx.id} 
+              <div
+                key={tx.id}
                 className="flex items-center justify-between p-5 border-b border-sidebar-border hover:bg-sidebar-accent/50 transition-colors last:border-0 group"
               >
                 <div>
@@ -199,11 +173,11 @@ export function TransactionsView() {
                     {tx.date} • {tx.category}
                   </p>
                 </div>
-                
+
                 <div className="flex items-center gap-4">
                   <span className={`text-lg font-bold ${
-                      (tx.category || "").toLowerCase() === 'salary' || (tx.category || "").toLowerCase() === 'income' 
-                      ? "text-emerald-500" 
+                    (tx.category || "").toLowerCase() === 'salary' || (tx.category || "").toLowerCase() === 'income'
+                      ? "text-emerald-500"
                       : "text-foreground"
                   }`}>
                     {(tx.category || "").toLowerCase() === 'salary' || (tx.category || "").toLowerCase() === 'income' ? '+' : ''}
