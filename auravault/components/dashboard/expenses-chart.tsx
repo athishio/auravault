@@ -56,25 +56,27 @@ export function ExpensesChart({ transactions = [] }: Props) {
           <BarChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
             <CartesianGrid
               strokeDasharray="3 3"
-              stroke="hsl(var(--border))"
+              stroke="var(--border)"
               vertical={false}
             />
             <XAxis
               dataKey="month"
-              stroke="hsl(var(--muted-foreground))"
+              stroke="var(--muted-foreground)"
+              tick={{ fill: "var(--muted-foreground)" }}
               fontSize={12}
               tickLine={false}
               axisLine={false}
             />
             <YAxis
-              stroke="hsl(var(--muted-foreground))"
+              stroke="var(--muted-foreground)"
+              tick={{ fill: "var(--muted-foreground)" }}
               fontSize={12}
               tickLine={false}
               axisLine={false}
               tickFormatter={(value) => `₹${value}`}
             />
             <Tooltip
-              cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }}
+              cursor={{ fill: "var(--muted)", opacity: 0.3 }}
               wrapperStyle={{ zIndex: 1000 }}
               contentStyle={{
                 backgroundColor: "#1a1a1a",
