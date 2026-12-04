@@ -6,3 +6,4 @@ python-dotenv
 pdfplumber
 gunicorn
 PyJWT
+pg8000

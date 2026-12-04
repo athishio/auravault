@@ -1,7 +1,6 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import google.generativeai as genai
-import boto3
 import csv
 import io
 import math
@@ -9,17 +8,17 @@ import uuid
 import tempfile
 import os
 from datetime import datetime, timedelta, timezone
-from boto3.dynamodb.conditions import Attr, Key
 import re
 import pdfplumber
 import jwt
 from functools import wraps
-from botocore.exceptions import ClientError
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 from dotenv import load_dotenv
 load_dotenv()
+
+import db
 
 allowed_origins_env = os.getenv("ALLOWED_ORIGIN")
 if allowed_origins_env:
@@ -32,16 +31,6 @@ CORS(app, resources={r"/*": {"origins": allowed_origins}})
 
 genai.configure(api_key=os.getenv("API_KEY"))
 
-dynamodb = boto3.resource(
-    'dynamodb',
-    region_name='ap-south-1',
-    aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-    aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY")
-)
-
-transactions_table = dynamodb.Table('Transactions')
-users_table = dynamodb.Table('Users')
-
 
 def log_debug(msg):
     try:
@@ -53,7 +42,7 @@ def log_debug(msg):
 
 
 jwt_secret_configured = "SET" if os.getenv("JWT_SECRET") else "NOT SET"
-startup_msg = f"STARTUP CONFIG: ALLOWED_ORIGIN={allowed_origins} | JWT_SECRET={jwt_secret_configured}"
+startup_msg = f"STARTUP CONFIG: STORAGE={db.STORAGE_MODE} | ALLOWED_ORIGIN={allowed_origins} | JWT_SECRET={jwt_secret_configured}"
 print(startup_msg, flush=True)
 log_debug(startup_msg)
 
@@ -128,28 +117,16 @@ def register():
     if len(password) < 8:
         return jsonify({"error": "Password must be at least 8 characters"}), 400
 
-    auth_key = f"AUTH#{email}"
     account_id = str(uuid.uuid4())
+    password_hash = generate_password_hash(password)
+    created_at = datetime.now(timezone.utc).isoformat()
 
     try:
-        users_table.put_item(
-            Item={
-                "userId": auth_key,
-                "accountId": account_id,
-                "email": email,
-                "name": name,
-                "passwordHash": generate_password_hash(password),
-                "createdAt": datetime.now(timezone.utc).isoformat(),
-            },
-            ConditionExpression=Attr("userId").not_exists(),
-        )
-    except ClientError as e:
-        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
-            return jsonify({"error": "An account with this email already exists"}), 409
-        log_debug(f"Register DB error: {e.response['Error']['Code']}")
-        return jsonify({"error": "Failed to create account"}), 500
+        db.create_user(account_id, email, name, password_hash, created_at)
+    except db.DuplicateUserError:
+        return jsonify({"error": "An account with this email already exists"}), 409
     except Exception as e:
-        log_debug(f"Register unexpected error: {str(e)}")
+        log_debug(f"Register DB error: {str(e)}")
         return jsonify({"error": "Failed to create account"}), 500
 
     try:
@@ -172,10 +149,8 @@ def login():
     if not email or not password:
         return jsonify({"error": "Email and password are required"}), 400
 
-    auth_key = f"AUTH#{email}"
     try:
-        response = users_table.get_item(Key={"userId": auth_key})
-        user_item = response.get("Item")
+        user_item = db.get_user_by_email(email)
     except Exception as e:
         log_debug(f"Login DB error: {str(e)}")
         return jsonify({"error": "Authentication service error"}), 500
@@ -203,8 +178,7 @@ def get_me():
     name = request.user_name
     if email:
         try:
-            res = users_table.get_item(Key={"userId": f"AUTH#{email}"})
-            item = res.get("Item")
+            item = db.get_user_by_email(email)
             if item and item.get("name"):
                 name = item["name"]
         except Exception:
@@ -229,12 +203,7 @@ def update_profile():
     email = request.user_email
     if email:
         try:
-            users_table.update_item(
-                Key={"userId": f"AUTH#{email}"},
-                UpdateExpression="SET #n = :name",
-                ExpressionAttributeNames={"#n": "name"},
-                ExpressionAttributeValues={":name": new_name},
-            )
+            db.update_user_name(email, new_name)
         except Exception as e:
             log_debug(f"Profile update error: {str(e)}")
             return jsonify({"error": "Failed to update profile"}), 500
@@ -254,15 +223,8 @@ def update_profile():
 @requires_auth
 def handle_transactions():
     if request.method == 'GET':
-        user_id = request.user_id
         try:
-            response = transactions_table.query(
-                IndexName='UserIndex',
-                KeyConditionExpression=Key('userId').eq(user_id)
-            )
-            items = response.get('Items', [])
-            for item in items:
-                item['amount'] = float(item.get('amount', 0))
+            items = db.get_transactions(request.user_id)
             return jsonify(items)
         except Exception as e:
             log_debug(f"GET TRANSACTIONS ERROR: {str(e)}")
@@ -293,7 +255,7 @@ def handle_transactions():
                 'category': category[:50],
                 'date': datetime.now().strftime('%b %d, %Y')
             }
-            transactions_table.put_item(Item=transaction_item)
+            db.add_transaction(transaction_item)
             transaction_item['amount'] = float(transaction_item['amount'])
             return jsonify({"message": "Transaction added successfully!", "transaction": transaction_item}), 201
         except Exception:
@@ -303,13 +265,8 @@ def handle_transactions():
 @app.route('/api/transactions/all', methods=['DELETE'])
 @requires_auth
 def delete_all_transactions():
-    user_id = request.user_id
     try:
-        response = transactions_table.query(IndexName='UserIndex', KeyConditionExpression=Key('userId').eq(user_id))
-        items = response.get('Items', [])
-        with transactions_table.batch_writer() as batch:
-            for item in items:
-                batch.delete_item(Key={'id': item['id']})
+        db.delete_all_transactions(request.user_id)
         return jsonify({"message": "Vault cleared successfully!"}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -318,17 +275,11 @@ def delete_all_transactions():
 @app.route('/api/transactions/<transaction_id>', methods=['DELETE'])
 @requires_auth
 def delete_transaction(transaction_id):
-    user_id = request.user_id
     try:
-        transactions_table.delete_item(
-            Key={'id': transaction_id},
-            ConditionExpression=Attr('userId').eq(user_id)
-        )
-        return jsonify({"message": "Transaction deleted successfully!"}), 200
-    except ClientError as e:
-        if e.response['Error']['Code'] == 'ConditionalCheckFailedException':
+        deleted = db.delete_transaction(transaction_id, request.user_id)
+        if not deleted:
             return jsonify({"error": "Transaction not found or unauthorized"}), 404
-        return jsonify({"error": "Failed to delete from database"}), 500
+        return jsonify({"message": "Transaction deleted successfully!"}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -337,10 +288,8 @@ def delete_transaction(transaction_id):
 @requires_auth
 def handle_settings():
     if request.method == 'GET':
-        user_id = request.user_id
         try:
-            response = users_table.get_item(Key={'userId': user_id})
-            return jsonify(response.get('Item', {}))
+            return jsonify(db.get_user_settings(request.user_id))
         except Exception as e:
             return jsonify({"error": str(e)}), 500
 
@@ -355,7 +304,7 @@ def handle_settings():
                 'language': data.get('language', 'English'),
                 'notifications': data.get('notifications', 'email')
             }
-            users_table.put_item(Item=item)
+            db.save_user_settings(request.user_id, item)
             return jsonify({"message": "Settings locked in!"})
         except Exception as e:
             return jsonify({"error": str(e)}), 500
@@ -370,11 +319,8 @@ def chat():
         if not user_message:
             return jsonify({"reply": "Please enter a message."}), 400
 
-        user_id = request.user_id
         history = data.get("history", [])
-
-        response = transactions_table.query(IndexName='UserIndex', KeyConditionExpression=Key('userId').eq(user_id))
-        transactions = response.get('Items', [])
+        transactions = db.get_transactions(request.user_id)
 
         raw_currency = str(data.get('currency_code', data.get('currency', 'inr'))).lower()
         symbol_map = {
@@ -464,9 +410,7 @@ def categorize_description(description: str) -> str:
 
 def parse_statement_lines(text: str):
     patterns = [
-        # e.g. 05-May-2026   Rent Payment   10,000.00
         re.compile(r"(\d{1,2}-[a-zA-Z]{3}-\d{4})\s+(.+?)\s+([-+]?[$₹€£]?\s*[\d,]+\.\d{2})"),
-        # e.g. 2026-05-05   Rent Payment   1000.00  or  05/05/2026  Coffee  $4.50
         re.compile(r"(\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\s+(.+?)\s+([-+]?[$₹€£]?\s*[\d,]+\.\d{2})"),
     ]
     results = []
@@ -564,20 +508,18 @@ def upload_statement():
         if not parsed_rows:
             return jsonify({"error": "No valid transactions matched in the uploaded statement."}), 400
 
-        added_txs = []
-        with transactions_table.batch_writer() as batch:
-            for date_str, description, amt_val in parsed_rows:
-                new_id = str(uuid.uuid4())
-                item = {
-                    'id': new_id,
-                    'userId': user_id,
-                    'name': description[:120],
-                    'amount': str(amt_val),
-                    'category': categorize_description(description),
-                    'date': date_str[:40]
-                }
-                batch.put_item(Item=item)
-                added_txs.append(item)
+        added_txs = [
+            {
+                'id': str(uuid.uuid4()),
+                'userId': user_id,
+                'name': description[:120],
+                'amount': str(amt_val),
+                'category': categorize_description(description),
+                'date': date_str[:40]
+            }
+            for date_str, description, amt_val in parsed_rows
+        ]
+        db.add_transactions_bulk(added_txs)
 
         return jsonify({"message": "Successfully processed statement", "count": len(added_txs)}), 200
 

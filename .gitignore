@@ -8,3 +8,5 @@ node_modules/
 *.tsbuildinfo
 debug.log
 ai-backend/debug.log
+*.db
+ai-backend/venv/
