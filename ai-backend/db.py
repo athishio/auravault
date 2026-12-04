@@ -28,11 +28,17 @@ SQLITE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "auravaul
 def _get_pg_conn():
     import pg8000.dbapi
 
-    raw_url = os.getenv("DATABASE_URL", "").strip()
+    raw_url = os.getenv("DATABASE_URL", "").strip().strip('"').strip("'")
+    if not raw_url.startswith(("postgres://", "postgresql://")):
+        raise ValueError(
+            "DATABASE_URL must be a full PostgreSQL connection URL starting with 'postgresql://' or 'postgres://'"
+        )
     parsed = urlparse(raw_url)
     qs = parse_qs(parsed.query)
     sslmode = (qs.get("sslmode", [""])[0] or "").lower()
-    host = parsed.hostname or "localhost"
+    host = parsed.hostname
+    if not host:
+        raise ValueError("DATABASE_URL is missing a valid hostname")
 
     ssl_context = None
     if sslmode in ("require", "verify-ca", "verify-full") or (
